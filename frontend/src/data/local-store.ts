@@ -1,59 +1,40 @@
+import { getArchiveStore } from '@/archive/store'
+import { LEGACY_STORAGE_KEY } from '@/archive/types'
 import { SEED_ROWS } from './seed'
 import type { EntryRow } from './types'
 
-// 本地持久化：数据放在 localStorage 里，刷新、关掉再打开都还在。
-const STORAGE_KEY = 'flood-control-patrol:entries'
-
+/**
+ * 本地持久化兼容层。
+ *
+ * 历史实现直接读写无版本整表键 `flood-control-patrol:entries`，旧界面每次保存都回写全张表。
+ * 现在所有读写统一走 `@/archive/store` 的带版本离线存档（首次打开自动识别并迁移旧台账，
+ * 迁移分阶段记日志、可中断续跑；旧键保留为迁移来源与回退备份，不再被新代码整表覆盖）。
+ *
+ * 本文件保留原有导出函数签名，Workbench / local-service 无需改动即可获得版本化能力。
+ */
 function clone<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T
 }
 
-function readStorage(): Record<string, EntryRow[]> {
-  const fallback = clone(SEED_ROWS)
-  if (typeof window === 'undefined' || !window.localStorage) {
-    return fallback
-  }
-  const raw = window.localStorage.getItem(STORAGE_KEY)
-  if (!raw) {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(fallback))
-    return fallback
-  }
-  try {
-    const parsed = JSON.parse(raw) as Record<string, EntryRow[]>
-    return { ...fallback, ...parsed }
-  } catch {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(fallback))
-    return fallback
-  }
-}
-
-let cache: Record<string, EntryRow[]> | null = null
-
 export function allRows(): Record<string, EntryRow[]> {
-  if (cache === null) {
-    cache = readStorage()
-  }
-  return cache
+  return getArchiveStore().readableModuleMap()
 }
 
 export function listRows(key: string): EntryRow[] {
-  return allRows()[key] ?? []
+  return getArchiveStore().listRows(key)
 }
 
 export function saveRows(key: string, rows: EntryRow[]): void {
-  const next = { ...allRows(), [key]: rows }
-  cache = next
-  if (typeof window !== 'undefined' && window.localStorage) {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next))
-  }
+  getArchiveStore().saveModuleRows(key, rows, { source: 'vue' })
 }
 
 export function resetRows(key: string): EntryRow[] {
   const rows = clone(SEED_ROWS[key] ?? [])
-  saveRows(key, rows)
+  getArchiveStore().saveModuleRows(key, rows, { source: 'reset' })
   return rows
 }
 
+/** 旧无版本台账键名：清数据/排障文档仍指向它，迁移代码也持续识别它。 */
 export function storageKey(): string {
-  return STORAGE_KEY
+  return LEGACY_STORAGE_KEY
 }

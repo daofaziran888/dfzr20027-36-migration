@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#166554">
+<title>台账迁移与归还对账 · 防汛装备检查记录助手</title>
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="stylesheet" href="./desk.css">
+<link rel="stylesheet" href="./migrate.css">
+</head>
+<body>
+<main class="migrate-main">
+  <header class="migrate-head">
+    <nav class="migrate-links">
+      <a href="./index.html">现场观察</a>
+      <a href="/giveback">工作台·归还登记</a>
+      <a href="/reconcile">迁移对账控制台</a>
+    </nav>
+    <h1>手机业务台账迁移 · 归还对账</h1>
+    <p>把现用的无版本存档 <code>flood-control-patrol:entries</code> 迁移为带版本的离线存档；旧调用（A）的归还业务在新版里继续办理，A/B 同名物资两份调用各自独立对账。</p>
+  </header>
+
+  <output id="status" class="migrate-status" aria-live="polite"></output>
+
+  <section class="card" data-testid="archive-card">
+    <div class="card-head">
+      <h2>存档与迁移进度</h2>
+      <span id="mode-badge" class="badge" data-testid="mode-badge">检测中…</span>
+    </div>
+    <p id="mode-reason" class="muted"></p>
+    <ol id="stage-list" class="stage-list" data-testid="journal-stages"></ol>
+    <p id="journal-summary" class="muted"></p>
+    <div class="btn-row">
+      <button id="btn-resume" class="btn" type="button" data-testid="btn-resume">重开续跑</button>
+      <button id="btn-sync" class="btn" type="button" data-testid="btn-sync-legacy">合并旧窗整表写入</button>
+      <button id="btn-force-sync" class="btn ghost" type="button">强制重新合并</button>
+      <button id="btn-crash-demo" class="btn ghost" type="button" data-testid="btn-crash-demo">模拟升级中断后重开</button>
+      <button id="btn-future-demo" class="btn ghost danger-ghost" type="button" data-testid="btn-future-demo">模拟更新存档不可启用</button>
+      <button id="btn-rebuild" class="btn primary" type="button" data-testid="btn-rebuild">从旧台账重新迁移</button>
+    </div>
+  </section>
+
+  <section class="card scenario-card" data-testid="scenario-card">
+    <div class="card-head">
+      <h2>A/B 现场验收剧本</h2>
+      <div class="btn-row">
+        <button id="btn-load-fixture" class="btn" type="button" data-testid="scenario-load-fixture">载入标准 A/B 旧台账</button>
+        <button id="btn-run-all" class="btn primary" type="button" data-testid="scenario-run-all">一键演练完整链路</button>
+      </div>
+    </div>
+    <p class="muted">旧 A 领 20、旧归还窗口确认实退 8（凭据 VCH-A-08，保存后断网）；新版移动迁移页独立受理同名 B 领 6、实退 2（VCH-B-02）；随后旧窗过时整表回写；扫 A 原调用凭证最多结清 8；A 滞后到达 4；重进按 A、B 各对账一次。</p>
+    <ul id="scenario-log" class="scenario-log" data-testid="scenario-log"><li class="muted">尚未运行。可先“载入标准旧台账”查看真实迁移，或直接“一键演练”。</li></ul>
+  </section>
+
+  <section class="card" data-testid="balance-card">
+    <h2>调用单可查余额</h2>
+    <div class="table-wrap">
+      <table class="migrate-table" data-testid="balance-table">
+        <thead><tr><th>调用单号</th><th>物资</th><th>领用</th><th>已受理实退</th><th>可查余额</th><th>仓库入库</th><th>操作</th></tr></thead>
+        <tbody id="balance-body"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="card" data-testid="voucher-card">
+    <h2>扫描领用归还对账凭据</h2>
+    <form id="voucher-form" class="voucher-form" data-testid="voucher-form">
+      <label>原调用单
+        <select id="voucher-call" data-testid="voucher-call"></select>
+      </label>
+      <label>凭据编号
+        <input id="voucher-id" data-testid="voucher-id" placeholder="如 VCH-A-08" autocomplete="off">
+      </label>
+      <label>凭据核定数量
+        <input id="voucher-certified" data-testid="voucher-certified" type="number" min="1" inputmode="numeric" placeholder="以凭据实际为准">
+      </label>
+      <label>扫描填报数量（可选）
+        <input id="voucher-scanned" data-testid="voucher-scanned" type="number" min="0" inputmode="numeric" placeholder="超过核定将封顶">
+      </label>
+      <label>实物回执号
+        <input id="voucher-receipt" data-testid="voucher-receipt" placeholder="如 WH-RCPT-A-08" autocomplete="off">
+      </label>
+      <label>批次来源
+        <select id="voucher-evidence" data-testid="voucher-evidence">
+          <option value="legacy-window">旧窗明细/原调用凭证</option>
+          <option value="mobile-migration">移动迁移页受理</option>
+          <option value="warehouse-receipt">仓库实物回执</option>
+          <option value="late-arrival">滞后到达归还</option>
+          <option value="manual">手工登记</option>
+        </select>
+      </label>
+      <label class="wide">对账说明
+        <input id="voucher-note" data-testid="voucher-note" placeholder="不会覆盖旧明细原始备注" autocomplete="off">
+      </label>
+      <div class="form-actions">
+        <button class="btn primary" id="voucher-submit" type="submit" data-testid="voucher-submit">凭凭据结算并同步仓库台账</button>
+      </div>
+    </form>
+  </section>
+
+  <section class="card" data-testid="warehouse-card">
+    <h2>仓库台账流水</h2>
+    <div class="table-wrap">
+      <table class="migrate-table" data-testid="warehouse-table">
+        <thead><tr><th>时间</th><th>类型</th><th>调用单</th><th>物资</th><th>数量</th><th>凭据</th><th>来源/回执</th></tr></thead>
+        <tbody id="warehouse-body"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="card" data-testid="giveback-card">
+    <h2>归还明细与历史实物细节</h2>
+    <div class="table-wrap">
+      <table class="migrate-table" data-testid="giveback-table">
+        <thead><tr><th>id</th><th>调用编号</th><th>凭据</th><th>数量</th><th>状态</th><th>对账</th><th>归还人</th><th>原始备注</th></tr></thead>
+        <tbody id="giveback-body"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="card" data-testid="conflict-card">
+    <h2>冲突与恢复留痕</h2>
+    <ul id="conflict-list" class="conflict-list" data-testid="conflict-list"></ul>
+  </section>
+
+  <footer class="migrate-foot">
+    <p>数据保存在本机：版本存档 <code>flood-control-patrol:archive</code>，旧台账与备份保留在 <code>flood-control-patrol:entries</code> / <code>:entries:backup</code>。</p>
+  </footer>
+</main>
+<script type="module" src="./migrate.js"></script>
+</body>
+</html>

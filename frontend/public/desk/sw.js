@@ -1,10 +1,15 @@
 const prefix = `field-notebook:${self.registration.scope}:`;
-const cacheName = prefix + "a626b2a543523bc9";
+// 缓存版本随资产清单更新而提升：新增台账迁移页及其核心脚本后，旧缓存会在 activate 时清退。
+const cacheName = prefix + "migrate-archive-v1-7f3c9a21e6b4";
 const assets = [
   "./index.html",
   "./desk.css",
   "./main.js",
   "./client.js",
+  "./migrate.html",
+  "./migrate.css",
+  "./migrate.js",
+  "./archive.js",
   "./manifest.webmanifest",
   "./icon-192.png",
   "./icon-512.png",
